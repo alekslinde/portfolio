@@ -41,11 +41,11 @@ const robot = COPY.robot;
 
 <script>
   import { COPY } from '../content';
-  import { initModeController } from '../components/ModeController';
+  import { initModeController, readInitialMode } from '../components/ModeController';
 
   const realName = 'Aleks Linde';
   const projectCount = COPY.human.projects.length;
-  const { toggle } = initModeController(
+  const { setMode, toggle } = initModeController(
     {
       nameEl:        document.getElementById('name-text')!,
       tagline:       document.getElementById('tagline')!,
@@ -61,6 +61,9 @@ const robot = COPY.robot;
     COPY,
     realName
   );
+
+  // Restore the visitor's mode (or a shared ?mode= link) without animating.
+  setMode(readInitialMode(), { instant: true });
 
   document.getElementById('btn-human')?.addEventListener('click', toggle);
 </script>

@@ -65,15 +65,30 @@ export function decodeText(
   return tick;
 }
 
-// Continuously cycles the name between real text and binary. The box is
-// reserved at the wider (binary) state up front so the surrounding layout
-// never shifts as the two states swap in and out.
+export interface NameCycleOptions {
+  /** How many binary flickers to play before settling on the real name. */
+  flickers?: number;
+  /** Time from one flicker starting to the next; the first starts one interval in. */
+  interval?: number;
+  /** Duration of each decode (name → binary and binary → name). */
+  decode?: number;
+  /** How long the binary state holds before decoding back to the name. */
+  hold?: number;
+}
+
+// Briefly flickers the name into binary and back a few times, then stops on
+// the real name. The real name is the resting state; binary is only ever a
+// short interruption. The box is reserved at the wider (binary) state up
+// front so the surrounding layout never shifts as the two states swap.
+// Returns a stop function that cancels any pending or in-flight flicker.
 export function startNameCycle(
   el: HTMLElement,
-  realName: string
-): ReturnType<typeof setInterval> {
+  realName: string,
+  { flickers = 3, interval = 5000, decode = 500, hold = 700 }: NameCycleOptions = {}
+): () => void {
   const binaryName = toBinary(realName);
-  let showingBinary = false;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const intervals: ReturnType<typeof setInterval>[] = [];
 
   // Measure the binary state's box, then hold that as a floor so neither
   // state reflows its neighbours.
@@ -84,8 +99,16 @@ export function startNameCycle(
   el.style.minHeight = `${Math.ceil(rect.height)}px`;
   el.textContent = restore;
 
-  return setInterval(() => {
-    showingBinary = !showingBinary;
-    decodeText(el, showingBinary ? binaryName : realName, 900, undefined);
-  }, 4000);
+  for (let n = 0; n < flickers; n++) {
+    const start = (n + 1) * interval;
+    timers.push(
+      setTimeout(() => intervals.push(decodeText(el, binaryName, decode)), start),
+      setTimeout(() => intervals.push(decodeText(el, realName, decode)), start + decode + hold)
+    );
+  }
+
+  return () => {
+    timers.forEach(clearTimeout);
+    intervals.forEach(clearInterval);
+  };
 }

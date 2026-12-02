@@ -14,10 +14,26 @@ vi.mock('./RobotAnimation', () => ({
     onDone?.();
     return 0;
   }),
-  startNameCycle: vi.fn(() => 0),
+  startNameCycle: vi.fn(() => vi.fn()),
 }));
 
-import { initModeController } from './ModeController';
+import { initModeController, readInitialMode } from './ModeController';
+import { decodeText, startNameCycle } from './RobotAnimation';
+import { triggerPixelRipple } from './PixelRipple';
+import { startPixelRain } from './PixelRain';
+
+function mockReducedMotion(reduce: boolean) {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: reduce && query.includes('reduce'),
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+}
 
 function makeElements() {
   const el = () => document.createElement('div');
@@ -56,6 +72,10 @@ describe('initModeController', () => {
     vi.useRealTimers();
     document.body.innerHTML = '';
     vi.clearAllMocks();
+    // @ts-expect-error -- jsdom has no matchMedia; remove any test stub.
+    delete window.matchMedia;
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
   });
 
   it('returns setMode and toggle', () => {
@@ -146,4 +166,114 @@ describe('initModeController', () => {
     expect(els.tagline.textContent).toBe(COPY.human.tagline);
     expect(els.projectsLabel.textContent).toBe(COPY.human.projectsLabel);
   });
+
+  it('decodes the projects before the name, tagline, contact and footer', () => {
+    const els = makeElements();
+    const { setMode } = initModeController(els, COPY, 'Aleks Linde');
+    setMode('robot');
+    vi.runAllTimers();
+    const order = vi.mocked(decodeText).mock.calls.map(([el]) => el);
+    const lastProject = Math.max(
+      ...[...els.projectNums, ...els.projectNames, ...els.projectDescs].map((el) => order.indexOf(el))
+    );
+    for (const el of [els.nameEl, els.tagline, els.emailLink, els.footerNote]) {
+      expect(order.indexOf(el)).toBeGreaterThan(lastProject);
+    }
+  });
+
+  it('starts every decode within about 1.5 seconds of toggling', () => {
+    const els = makeElements();
+    const { setMode } = initModeController(els, COPY, 'Aleks Linde');
+    setMode('robot');
+    vi.advanceTimersByTime(1500);
+    expect(els.footerNote.textContent).toBe(COPY.robot.footerNote);
+    expect(els.nameEl.textContent).toBe('Aleks Linde');
+  });
+
+  it('starts the name flicker once robot mode has settled', () => {
+    const { setMode } = initModeController(makeElements(), COPY, 'Aleks Linde');
+    setMode('robot');
+    vi.runAllTimers();
+    expect(startNameCycle).toHaveBeenCalledOnce();
+  });
+
+  it('stops the name flicker when leaving robot mode', () => {
+    const { setMode } = initModeController(makeElements(), COPY, 'Aleks Linde');
+    setMode('robot');
+    vi.runAllTimers();
+    const stop = vi.mocked(startNameCycle).mock.results[0].value;
+    setMode('human');
+    expect(stop).toHaveBeenCalled();
+  });
+
+  describe('with reduced motion', () => {
+    beforeEach(() => mockReducedMotion(true));
+
+    it('swaps copy immediately without scrambling', () => {
+      const els = makeElements();
+      const { setMode } = initModeController(els, COPY, 'Aleks Linde');
+      setMode('robot');
+      expect(els.tagline.textContent).toBe(COPY.robot.tagline);
+      expect(els.projectNames[0].textContent).toBe(COPY.robot.projects[0].name);
+      expect(decodeText).not.toHaveBeenCalled();
+    });
+
+    it('skips the ripple, the rain and the name flicker', () => {
+      const { setMode } = initModeController(makeElements(), COPY, 'Aleks Linde');
+      setMode('robot');
+      vi.runAllTimers();
+      expect(triggerPixelRipple).not.toHaveBeenCalled();
+      expect(startPixelRain).not.toHaveBeenCalled();
+      expect(startNameCycle).not.toHaveBeenCalled();
+    });
+  });
+
+  it('setMode with instant: true swaps copy without animating', () => {
+    const els = makeElements();
+    const { setMode } = initModeController(els, COPY, 'Aleks Linde');
+    setMode('robot', { instant: true });
+    expect(els.tagline.textContent).toBe(COPY.robot.tagline);
+    expect(triggerPixelRipple).not.toHaveBeenCalled();
+    expect(decodeText).not.toHaveBeenCalled();
+    expect(document.body.className).toBe('mode-robot');
+  });
+
+  it('toggle remembers the mode in storage and the URL', () => {
+    const { toggle } = initModeController(makeElements(), COPY, 'Aleks Linde');
+    toggle();
+    expect(localStorage.getItem('mode')).toBe('robot');
+    expect(new URLSearchParams(window.location.search).get('mode')).toBe('robot');
+    toggle();
+    expect(localStorage.getItem('mode')).toBe('human');
+    expect(window.location.search).toBe('');
+  });
 });
+
+describe('readInitialMode', () => {
+  afterEach(() => {
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('defaults to human', () => {
+    expect(readInitialMode()).toBe('human');
+  });
+
+  it('uses the stored mode', () => {
+    localStorage.setItem('mode', 'robot');
+    expect(readInitialMode()).toBe('robot');
+  });
+
+  it('prefers a ?mode= URL parameter over storage', () => {
+    localStorage.setItem('mode', 'robot');
+    window.history.replaceState(null, '', '/?mode=human');
+    expect(readInitialMode()).toBe('human');
+  });
+
+  it('ignores unknown values', () => {
+    localStorage.setItem('mode', 'cyborg');
+    window.history.replaceState(null, '', '/?mode=nope');
+    expect(readInitialMode()).toBe('human');
+  });
+});
+

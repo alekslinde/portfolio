@@ -96,10 +96,45 @@ describe('startNameCycle', () => {
     vi.useRealTimers();
   });
 
-  it('returns an interval handle', () => {
+  it('returns a stop function', () => {
     const el = document.createElement('div');
-    const handle = startNameCycle(el, 'Aleks Linde');
-    expect(handle).toBeDefined();
-    clearInterval(handle);
+    const stop = startNameCycle(el, 'Aleks Linde');
+    expect(typeof stop).toBe('function');
+    stop();
+  });
+
+  it('rests on the real name before the first flicker', () => {
+    const el = document.createElement('div');
+    el.textContent = 'Aleks Linde';
+    startNameCycle(el, 'Aleks Linde', { interval: 5000 });
+    vi.advanceTimersByTime(4999);
+    expect(el.textContent).toBe('Aleks Linde');
+  });
+
+  it('flickers to binary and back to the real name', () => {
+    const el = document.createElement('div');
+    el.textContent = 'Aleks Linde';
+    startNameCycle(el, 'Aleks Linde', { flickers: 1, interval: 1000, decode: 280, hold: 500 });
+    vi.advanceTimersByTime(1000 + 280);
+    expect(el.textContent).toBe(toBinary('Aleks Linde'));
+    vi.advanceTimersByTime(500 + 280);
+    expect(el.textContent).toBe('Aleks Linde');
+  });
+
+  it('stops by itself after the given number of flickers, on the real name', () => {
+    const el = document.createElement('div');
+    el.textContent = 'Aleks Linde';
+    startNameCycle(el, 'Aleks Linde', { flickers: 3 });
+    vi.runAllTimers();
+    expect(el.textContent).toBe('Aleks Linde');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels pending flickers when stopped', () => {
+    const el = document.createElement('div');
+    el.textContent = 'Aleks Linde';
+    const stop = startNameCycle(el, 'Aleks Linde');
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

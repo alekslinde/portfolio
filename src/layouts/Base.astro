@@ -74,6 +74,16 @@ const {
     </script>
   </head>
   <body>
+    <!-- Apply a remembered robot mode before first paint so returning visitors
+         don't see the human palette flash. Mirrors readInitialMode() in
+         ModeController.ts; the module script swaps the copy right after. -->
+    <script is:inline>
+      try {
+        var m = new URLSearchParams(location.search).get('mode');
+        if (m !== 'robot' && m !== 'human') m = localStorage.getItem('mode');
+        if (m === 'robot') document.body.className = 'mode-robot';
+      } catch (e) {}
+    </script>
     <slot />
   </body>
 </html>
