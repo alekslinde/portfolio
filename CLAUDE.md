@@ -1,7 +1,5 @@
 # alex-linde — Personal Portfolio · Claude Config
 
-> Inherits global values from ~/.claude/CLAUDE.md
-
 Static single-page portfolio for Aleks Linde (alekslinde.com). Signature feature: a **human ↔ robot mode toggle** that swaps every piece of copy on the page (name, tagline, project list, contact labels, footer) between a warm "human" voice and a machine-readable "robot" voice.
 
 ---
